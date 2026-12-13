@@ -1,0 +1,38 @@
+{
+  "metric": "PSNR(dB) / SSIM on RGB frames, full 1344x768, data_range=255",
+  "pairs": {
+    "official__vs__12layer/p1_motion": {
+      "frames_compared": 124,
+      "extra_a": 0,
+      "extra_b": 0,
+      "psnr_mean_db": 34.7917,
+      "psnr_min_db": 32.2927,
+      "psnr_max_db": 37.1133,
+      "ssim_mean": 0.938878,
+      "ssim_min": 0.913812,
+      "ssim_max": 0.963798
+    },
+    "official__vs__26layer/p1_motion": {
+      "frames_compared": 124,
+      "extra_a": 0,
+      "extra_b": 0,
+      "psnr_mean_db": 39.6537,
+      "psnr_min_db": 38.2954,
+      "psnr_max_db": 41.6695,
+      "ssim_mean": 0.965517,
+      "ssim_min": 0.960661,
+      "ssim_max": 0.981851
+    },
+    "12layer__vs__26layer/p1_motion": {
+      "frames_compared": 124,
+      "extra_a": 0,
+      "extra_b": 0,
+      "psnr_mean_db": 34.6715,
+      "psnr_min_db": 32.2424,
+      "psnr_max_db": 37.0182,
+      "ssim_mean": 0.938326,
+      "ssim_min": 0.912811,
+      "ssim_max": 0.964457
+    }
+  }
+}

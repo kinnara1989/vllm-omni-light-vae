@@ -1,0 +1,32 @@
+{
+  "variant": "12layer",
+  "prompt_id": "p1_motion",
+  "prompt": "A red sports car drives along a coastal road at sunset, camera tracking smoothly, waves crashing on the rocks, cinematic lighting, high detail.",
+  "file": "/mnt/share_space/c00825196/Project/pika-h3/pr10106_evidence/pr10106_evidence/12layer/videos/p1_motion.mp4",
+  "md5": "f8b1ec50557696cdacdbff01673fc5af",
+  "bytes": 5379764,
+  "elapsed_s": 165.08,
+  "config": {
+    "model": "/mnt/weight/MiniMax-H3/FL2VA",
+    "width": 1344,
+    "height": 768,
+    "frames": 124,
+    "fps": 24,
+    "steps": 50,
+    "sampler": "euler",
+    "flow_shift": 12.0,
+    "audio_flow_shift": 3.0,
+    "seed": 42,
+    "variant": "12layer",
+    "endpoint": "http://127.0.0.1:9399",
+    "lightvae_decoder_path": null
+  },
+  "probe": {
+    "ok": true,
+    "width": 1344,
+    "height": 768,
+    "frames": 124,
+    "duration_s": 5.175,
+    "codec": "h264"
+  }
+}

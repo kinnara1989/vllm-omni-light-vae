@@ -1,0 +1,8 @@
+2026-12-14T02:06:24+08:00 variant=official tag=warm1 http=200 bytes=6036852 wall_s=64.019457
+2026-12-14T02:06:46+08:00 variant=official tag=warm2 http=200 bytes=6036852 wall_s=21.915539
+2026-12-14T02:07:07+08:00 variant=official tag=m1 http=200 bytes=6036852 wall_s=21.517001
+2026-12-14T02:07:29+08:00 variant=official tag=m2 http=200 bytes=6036852 wall_s=21.759836
+2026-12-14T02:07:52+08:00 variant=official tag=m3 http=200 bytes=6036852 wall_s=22.522185
+2026-12-14T02:08:14+08:00 variant=official tag=m4 http=200 bytes=6036852 wall_s=22.201709
+2026-12-14T02:08:36+08:00 variant=official tag=m5 http=200 bytes=6036852 wall_s=21.635438
+2026-12-14T02:08:57+08:00 variant=official tag=m6 http=200 bytes=6036852 wall_s=21.666030

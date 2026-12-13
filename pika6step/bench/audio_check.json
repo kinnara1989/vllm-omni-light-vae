@@ -1,0 +1,20 @@
+{
+  "official": {
+    "audio_pcm_sha256": "8e72ef35d7aaa083497a2db7e13a3793cb07061c724d77a421bb0ce1ea115431",
+    "audio_duration_s": 5.175,
+    "video_duration_s": 5.167,
+    "av_delta_ms": -8.0
+  },
+  "12layer": {
+    "audio_pcm_sha256": "8e72ef35d7aaa083497a2db7e13a3793cb07061c724d77a421bb0ce1ea115431",
+    "audio_duration_s": 5.175,
+    "video_duration_s": 5.167,
+    "av_delta_ms": -8.0
+  },
+  "26layer": {
+    "audio_pcm_sha256": "8e72ef35d7aaa083497a2db7e13a3793cb07061c724d77a421bb0ce1ea115431",
+    "audio_duration_s": 5.175,
+    "video_duration_s": 5.167,
+    "av_delta_ms": -8.0
+  }
+}

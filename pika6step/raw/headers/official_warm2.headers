@@ -1,0 +1,12 @@
+HTTP/1.1 200 OK
+date: Sun, 13 Dec 2026 18:06:23 GMT
+server: uvicorn
+x-request-id: video_sync-9deb0fec879cc785
+x-model: /mnt/weight/MiniMax-H3/FL2VA
+x-inference-time-s: 21.907
+x-stage-durations: {"MiniMaxH3Pipeline.encode_prompt":0.7488835249096155,"MiniMaxH3Pipeline._encode_local_media":0.007969562895596027,"MiniMaxH3Pipeline.diffuse":15.799349283799529,"MiniMaxH3Pipeline.audio_vae.decode_latent":0.9450651900842786,"queue_wait_ms":0.5248235538601875,"stage_0_gen_ms":21659.932408481836}
+x-peak-memory-mb: 25066.000
+content-length: 6036852
+content-type: video/mp4
+vary: Origin
+

@@ -1,0 +1,23 @@
+===== [official] start 2026-12-08 21:34:23 =====
+[official] healthy after ~170s
+[gen ] official/p1_motion ...
+[ ok ] official/p1_motion 1344x768 5.175s md5=9154a35e
+[done] variant=official manifest=/mnt/share_space/c00825196/Project/pika-h3/pr10106_evidence/pr10106_evidence/manifest.json
+===== [12layer] start 2026-12-08 21:44:09 =====
+[12layer] healthy after ~170s
+[gen ] 12layer/p1_motion ...
+[ ok ] 12layer/p1_motion 1344x768 5.175s md5=f8b1ec50
+[done] variant=12layer manifest=/mnt/share_space/c00825196/Project/pika-h3/pr10106_evidence/pr10106_evidence/manifest.json
+===== [26layer] start 2026-12-08 21:53:48 =====
+[26layer] healthy after ~160s
+[gen ] 26layer/p1_motion ...
+[ ok ] 26layer/p1_motion 1344x768 5.175s md5=87b30f25
+[done] variant=26layer manifest=/mnt/share_space/c00825196/Project/pika-h3/pr10106_evidence/pr10106_evidence/manifest.json
+===== summary =====
+  variant=official decoder=None
+  variant=12layer decoder=None
+  variant=26layer decoder=None
+12layer    p1_motion    1344x768   5.175 f8b1ec505576
+26layer    p1_motion    1344x768   5.175 87b30f25e8d7
+official   p1_motion    1344x768   5.175 9154a35e0c83
+ALL DONE rc=0 out=/mnt/share_space/c00825196/Project/pika-h3/pr10106_evidence/pr10106_evidence

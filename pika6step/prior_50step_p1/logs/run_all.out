@@ -1,0 +1,54 @@
+===== [official] start 2026-12-08 21:18:44 =====
+[official] healthy after ~150s
+[gen ] official/p1_motion ...
+Traceback (most recent call last):
+  File "/mnt/share_space/c00825196/Project/pika-h3/pr10106_evidence/run_t2va_evidence.py", line 280, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "/mnt/share_space/c00825196/Project/pika-h3/pr10106_evidence/run_t2va_evidence.py", line 275, in main
+    return run_variant(args)
+           ^^^^^^^^^^^^^^^^^
+  File "/mnt/share_space/c00825196/Project/pika-h3/pr10106_evidence/run_t2va_evidence.py", line 204, in run_variant
+    generate_one(args.endpoint, prompt, cfg, dest)
+  File "/mnt/share_space/c00825196/Project/pika-h3/pr10106_evidence/run_t2va_evidence.py", line 124, in generate_one
+    raise RuntimeError(f"HTTP {resp.status_code}: {resp.text[:500]}")
+RuntimeError: HTTP 500: {"error":{"message":"Video generation failed: call aclnnEagleSplitNormRopeConcat failed, detail:[PID: 323219] 2026-12-08-21:21:10.046.760 Execution_Error(EZ1009): Failed to execute operator EagleSplitNormRopeConcat_0. Reason: 1.SoC version ascend910_93 verification failed. This SoC is not configured through the AddConfig API of the OpDef class. 2.The binary_info_config.json file to which the EagleSplitNormRopeConcat operator belongs fails to be loaded because the file is damaged or does not exis
+[official] evidence rc=1
+===== [official] done 2026-12-08 21:21:33 =====
+===== [12layer] start 2026-12-08 21:21:33 =====
+[12layer] healthy after ~150s
+[gen ] 12layer/p1_motion ...
+Traceback (most recent call last):
+  File "/mnt/share_space/c00825196/Project/pika-h3/pr10106_evidence/run_t2va_evidence.py", line 280, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "/mnt/share_space/c00825196/Project/pika-h3/pr10106_evidence/run_t2va_evidence.py", line 275, in main
+    return run_variant(args)
+           ^^^^^^^^^^^^^^^^^
+  File "/mnt/share_space/c00825196/Project/pika-h3/pr10106_evidence/run_t2va_evidence.py", line 204, in run_variant
+    generate_one(args.endpoint, prompt, cfg, dest)
+  File "/mnt/share_space/c00825196/Project/pika-h3/pr10106_evidence/run_t2va_evidence.py", line 124, in generate_one
+    raise RuntimeError(f"HTTP {resp.status_code}: {resp.text[:500]}")
+RuntimeError: HTTP 500: {"error":{"message":"Video generation failed: call aclnnEagleSplitNormRopeConcat failed, detail:[PID: 325207] 2026-12-08-21:23:57.611.712 Execution_Error(EZ1009): Failed to execute operator EagleSplitNormRopeConcat_0. Reason: 1.SoC version ascend910_93 verification failed. This SoC is not configured through the AddConfig API of the OpDef class. 2.The binary_info_config.json file to which the EagleSplitNormRopeConcat operator belongs fails to be loaded because the file is damaged or does not exis
+[12layer] evidence rc=1
+===== [12layer] done 2026-12-08 21:24:17 =====
+===== [26layer] start 2026-12-08 21:24:17 =====
+[26layer] healthy after ~180s
+[gen ] 26layer/p1_motion ...
+Traceback (most recent call last):
+  File "/mnt/share_space/c00825196/Project/pika-h3/pr10106_evidence/run_t2va_evidence.py", line 280, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "/mnt/share_space/c00825196/Project/pika-h3/pr10106_evidence/run_t2va_evidence.py", line 275, in main
+    return run_variant(args)
+           ^^^^^^^^^^^^^^^^^
+  File "/mnt/share_space/c00825196/Project/pika-h3/pr10106_evidence/run_t2va_evidence.py", line 204, in run_variant
+    generate_one(args.endpoint, prompt, cfg, dest)
+  File "/mnt/share_space/c00825196/Project/pika-h3/pr10106_evidence/run_t2va_evidence.py", line 124, in generate_one
+    raise RuntimeError(f"HTTP {resp.status_code}: {resp.text[:500]}")
+RuntimeError: HTTP 500: {"error":{"message":"Video generation failed: call aclnnEagleSplitNormRopeConcat failed, detail:[PID: 326683] 2026-12-08-21:27:11.437.049 Execution_Error(EZ1009): Failed to execute operator EagleSplitNormRopeConcat_0. Reason: 1.SoC version ascend910_93 verification failed. This SoC is not configured through the AddConfig API of the OpDef class. 2.The binary_info_config.json file to which the EagleSplitNormRopeConcat operator belongs fails to be loaded because the file is damaged or does not exis
+[26layer] evidence rc=1
+===== [26layer] done 2026-12-08 21:27:33 =====
+===== summary =====
+no manifest at /mnt/share_space/c00825196/Project/pika-h3/pr10106_evidence/pr10106_evidence/manifest.json
+ALL DONE rc=1 out=/mnt/share_space/c00825196/Project/pika-h3/pr10106_evidence/pr10106_evidence

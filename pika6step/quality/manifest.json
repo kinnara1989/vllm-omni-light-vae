@@ -1,0 +1,237 @@
+{
+  "pr_head": "f84ef99923d0b74dae265d4dc7e22503ee1361d4",
+  "model": "/mnt/weight/MiniMax-H3/FL2VA",
+  "adapter": {
+    "path": "/mnt/weight/Pika-H3/fl2va",
+    "sha256": "8ed6115d647ab11c1b38d04e63c4c6e1594128ae312f7b5635cd50563b7b9327",
+    "rank": 128,
+    "alpha": 128,
+    "sampler": "renoise",
+    "knots": [
+      1.0,
+      0.75,
+      0.5,
+      0.25,
+      0.1,
+      0.04,
+      0.0
+    ],
+    "video_shift": 12.0,
+    "audio_shift": 3.0
+  },
+  "request": {
+    "task": "t2va",
+    "width": 1344,
+    "height": 768,
+    "num_frames": 124,
+    "fps": 24,
+    "num_inference_steps": 6,
+    "flow_shift": 12.0,
+    "seed": 42
+  },
+  "topology": {
+    "num_gpus": 8,
+    "tensor_parallel": 1,
+    "usp": 8,
+    "ring": 1,
+    "text_encoder_tp": 8,
+    "vae_parallel_mode": "tile",
+    "vae_patch_parallel": 8,
+    "layerwise_offload": true,
+    "chips": "0-7"
+  },
+  "variants": {
+    "official": {
+      "decoder": "checkpoint default (36-layer teacher)",
+      "additional_config": null,
+      "runs": 6,
+      "e2e_s": {
+        "min": 21.506,
+        "median": 21.7015,
+        "max": 22.512
+      },
+      "peak_mem_mb": [
+        25066.0
+      ],
+      "media": {
+        "file": "official_m1.mp4",
+        "md5": "2e2d7ede28f8b9d9a65b98bf6a04daa5",
+        "bytes": 6036852,
+        "sha256": "9f50649032e1bb327e85c2a2c25a5d2f7eab01ffe75affaa347bce647a31f63b",
+        "probe": {
+          "file": "official_m1.mp4",
+          "video_codec": "h264",
+          "width": 1344,
+          "height": 768,
+          "fps": 24.0,
+          "video_duration_s": 5.167,
+          "audio_codec": "aac",
+          "audio_channels": 2,
+          "audio_rate_hz": 32000,
+          "audio_duration_s": 5.175,
+          "size_bytes": 6036852,
+          "frames": 124
+        }
+      },
+      "repeat_md5_all_identical": true
+    },
+    "12layer": {
+      "decoder": "/mnt/weight/lightx2v/LightVAE/lightvae-lite-h3-decoder.safetensors",
+      "student_layers": 12,
+      "teacher_layers": 36,
+      "runs": 6,
+      "e2e_s": {
+        "min": 18.836,
+        "median": 18.98,
+        "max": 19.968
+      },
+      "peak_mem_mb": [
+        15846.0
+      ],
+      "media": {
+        "file": "12layer_m1.mp4",
+        "md5": "af0875d7508d3214d8c757bf367e8f3c",
+        "bytes": 5846006,
+        "sha256": "11975eb2ff834032f21a4280757832a47cb284d3da3550c7d9b55cb120e0e7cd",
+        "probe": {
+          "file": "12layer_m1.mp4",
+          "video_codec": "h264",
+          "width": 1344,
+          "height": 768,
+          "fps": 24.0,
+          "video_duration_s": 5.167,
+          "audio_codec": "aac",
+          "audio_channels": 2,
+          "audio_rate_hz": 32000,
+          "audio_duration_s": 5.175,
+          "size_bytes": 5846006,
+          "frames": 124
+        }
+      },
+      "repeat_md5_all_identical": true
+    },
+    "26layer": {
+      "decoder": "/mnt/weight/light-vae",
+      "student_layers": 26,
+      "teacher_layers": 36,
+      "runs": 6,
+      "e2e_s": {
+        "min": 19.934,
+        "median": 20.197000000000003,
+        "max": 20.687
+      },
+      "peak_mem_mb": [
+        20606.0
+      ],
+      "media": {
+        "file": "26layer_m1.mp4",
+        "md5": "74e7c28f7725514444127c1372ec32ba",
+        "bytes": 6137372,
+        "sha256": "23d249ea3ed83b0b21495470fbbf24480a79825b9010b021d3094bbe69ba5d41",
+        "probe": {
+          "file": "26layer_m1.mp4",
+          "video_codec": "h264",
+          "width": 1344,
+          "height": 768,
+          "fps": 24.0,
+          "video_duration_s": 5.167,
+          "audio_codec": "aac",
+          "audio_channels": 2,
+          "audio_rate_hz": 32000,
+          "audio_duration_s": 5.175,
+          "size_bytes": 6137372,
+          "frames": 124
+        }
+      },
+      "repeat_md5_all_identical": true
+    }
+  },
+  "quality_pairs": {
+    "official__vs__12layer": {
+      "a": "official_m1.mp4",
+      "b": "12layer_m1.mp4",
+      "frames_compared": 124,
+      "identical_frames": 0,
+      "psnr_mean_db": 33.4818,
+      "psnr_min_db": 31.4239,
+      "psnr_max_db": 35.0495,
+      "ssim_mean": 0.931783,
+      "ssim_min": 0.913561,
+      "ssim_max": 0.953546
+    },
+    "official__vs__26layer": {
+      "a": "official_m1.mp4",
+      "b": "26layer_m1.mp4",
+      "frames_compared": 124,
+      "identical_frames": 0,
+      "psnr_mean_db": 38.5811,
+      "psnr_min_db": 37.5196,
+      "psnr_max_db": 40.6044,
+      "ssim_mean": 0.962517,
+      "ssim_min": 0.957489,
+      "ssim_max": 0.980304
+    },
+    "12layer__vs__26layer": {
+      "a": "12layer_m1.mp4",
+      "b": "26layer_m1.mp4",
+      "frames_compared": 124,
+      "identical_frames": 0,
+      "psnr_mean_db": 33.2908,
+      "psnr_min_db": 31.4758,
+      "psnr_max_db": 34.7883,
+      "ssim_mean": 0.92998,
+      "ssim_min": 0.912601,
+      "ssim_max": 0.951836
+    },
+    "official__determinism_m1_vs_m2": {
+      "a": "official_m1.mp4",
+      "b": "official_m2.mp4",
+      "frames_compared": 124,
+      "identical_frames": 124,
+      "psnr_mean_db": null,
+      "psnr_min_db": null,
+      "psnr_max_db": null,
+      "ssim_mean": 1.0,
+      "ssim_min": 1.0,
+      "ssim_max": 1.0
+    },
+    "12layer__determinism_m1_vs_m2": {
+      "a": "12layer_m1.mp4",
+      "b": "12layer_m2.mp4",
+      "frames_compared": 124,
+      "identical_frames": 124,
+      "psnr_mean_db": null,
+      "psnr_min_db": null,
+      "psnr_max_db": null,
+      "ssim_mean": 1.0,
+      "ssim_min": 1.0,
+      "ssim_max": 1.0
+    },
+    "26layer__determinism_m1_vs_m2": {
+      "a": "26layer_m1.mp4",
+      "b": "26layer_m2.mp4",
+      "frames_compared": 124,
+      "identical_frames": 124,
+      "psnr_mean_db": null,
+      "psnr_min_db": null,
+      "psnr_max_db": null,
+      "ssim_mean": 1.0,
+      "ssim_min": 1.0,
+      "ssim_max": 1.0
+    }
+  },
+  "local_port": {
+    "included_in_package": true,
+    "note": "Pika-H3-Flex port applied locally on top of f84ef9992 so the 6-step model can run; it contains no LightVAE logic and is not part of this package.",
+    "files": [
+      "vllm_omni/diffusion/models/minimax_h3/pika.py (new)",
+      "vllm_omni/diffusion/models/minimax_h3/denoise_loop.py",
+      "vllm_omni/diffusion/models/minimax_h3/pipeline_minimax_h3.py",
+      "vllm_omni/diffusion/sampler.py"
+    ],
+    "diffstat": "134 insertions(+), 8 deletions(-)",
+    "patch": "bench/pika_port_local.patch",
+    "patch_sha256": "7ae29a98385946da064a66bec2c191b8b6faba480df7e4ecb086f50e866e5b78",
+    "reproduced_byte_identical": true
+  }
+}

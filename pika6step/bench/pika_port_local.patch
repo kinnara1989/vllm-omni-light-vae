@@ -1,0 +1,595 @@
+diff --git a/vllm_omni/diffusion/models/minimax_h3/denoise_loop.py b/vllm_omni/diffusion/models/minimax_h3/denoise_loop.py
+index 2459245..bac5719 100644
+--- a/vllm_omni/diffusion/models/minimax_h3/denoise_loop.py
++++ b/vllm_omni/diffusion/models/minimax_h3/denoise_loop.py
+@@ -484,6 +484,7 @@ def minimax_h3_denoise_loop(
+     update_progress: Callable[[int, torch.Tensor, torch.Tensor], None] | None = None,
+     step_profiler: Callable[[int], AbstractContextManager] | None = None,
+     sampler: str = "euler",
++    seed: int = 0,
+     base: MiniMaxH3DenoiseBranch | None = None,
+     keep_steps: int | None = None,
+     base_cond_rows: torch.Tensor | None = None,
+@@ -586,7 +587,11 @@ def minimax_h3_denoise_loop(
+             (video_edit, audio_edit),
+             (imgvid_cond_noise_aug_for_inference, audio_cond_noise_aug_for_inference),
+         )
+-        state = SamplingState((video_rows[update], audio_rows[audio_update]), (sigmas_video, sigmas_audio))
++        state = SamplingState(
++            (video_rows[update], audio_rows[audio_update]),
++            (sigmas_video, sigmas_audio),
++            seed=int(seed),
++        )
+ 
+         def write_back_and_update_progress(state):
+             nonlocal video_rows, audio_rows, positive
+diff --git a/vllm_omni/diffusion/models/minimax_h3/pika.py b/vllm_omni/diffusion/models/minimax_h3/pika.py
+new file mode 100644
+index 0000000..d5b932a
+--- /dev/null
++++ b/vllm_omni/diffusion/models/minimax_h3/pika.py
+@@ -0,0 +1,318 @@
++# SPDX-License-Identifier: Apache-2.0
++"""Loader for the official Pika-H3-Flex MiniMax-H3 PEFT LoRA release."""
++
++from __future__ import annotations
++
++import hashlib
++import json
++import re
++from dataclasses import dataclass
++from pathlib import Path
++
++import torch
++from safetensors import safe_open
++from vllm.logger import init_logger
++from vllm.lora.lora_model import LoRAModel
++from vllm.lora.lora_weights import PackedLoRALayerWeights
++from vllm.lora.peft_helper import PEFTHelper
++
++from vllm_omni.diffusion.sched.sigma_schedule import DMD2SigmaSchedule
++from vllm_omni.lora.request import LoRARequest
++
++_PIKA_RANK = 384
++_PIKA_FAST_RANK = 128
++_PIKA_TARGET_PATTERN = r".*\.(?:attn\.qkv_proj|attn\.out_proj|mlp\.fc1|mlp\.fc2)$"
++_PIKA_SCHEDULE = DMD2SigmaSchedule.from_positions((1.0, 0.75, 0.5, 0.25, 0.1, 0.04, 0.0))
++_PIKA_BLOCKS = 50
++_PIKA_REFINER_BLOCKS = 2
++# Official Mellis release: ``<task>/adapter.safetensors`` + ``manifest.json`` in Diffusers/PEFT layout.
++_PIKA_RAW_ADAPTER = "adapter.safetensors"
++_PIKA_RAW_MANIFEST = "manifest.json"
++_PIKA_RAW_RANK = 128
++_PIKA_RAW_ALPHA = 128
++_PIKA_RAW_SUBMODULES = (
++    "attn.to_q",
++    "attn.to_k",
++    "attn.to_v",
++    "attn.to_out.0",
++    "ff.net.0.proj",
++    "ff.net.2",
++)
++_PIKA_RAW_KEYS = re.compile(r"^(?P<base>.+)\.lora_(?P<side>[AB])\.default\.weight$")
++logger = init_logger(__name__)
++
++
++@dataclass(frozen=True)
++class PikaH3FlexSpec:
++    filename: str
++    task_family: str
++    video_shift: float = 12.0
++    audio_shift: float = 3.0
++    sampler: str = "renoise"
++    base_schedule: DMD2SigmaSchedule = _PIKA_SCHEDULE
++
++    @property
++    def supported_tasks(self) -> frozenset[str]:
++        if self.task_family == "ref2va":
++            return frozenset({"ref2va"})
++        return frozenset({"t2va", "fl2va"})
++
++
++def _select_raw_adapter(path: str | Path) -> tuple[Path, Path] | None:
++    """Return ``(adapter, manifest)`` for an official ``<task>/`` release directory."""
++
++    p = Path(path)
++    if not p.is_dir():
++        return None
++    adapter = p / _PIKA_RAW_ADAPTER
++    manifest = p / _PIKA_RAW_MANIFEST
++    if adapter.is_file() and manifest.is_file():
++        return adapter, manifest
++    return None
++
++
++def _scalar(value, default: float = 1.0) -> float:
++    if isinstance(value, (list, tuple)):
++        value = value[0] if value else default
++    return float(value)
++
++
++def _map_raw_target(raw_base: str) -> tuple[str, str]:
++    """Map ``transformer_blocks.N.attn.to_q`` -> ``(``blocks.N``, ``attn.to_q``)``."""
++
++    if raw_base.startswith("transformer_blocks."):
++        rest = raw_base[len("transformer_blocks.") :]
++        index, _, submodule = rest.partition(".")
++        mapped = f"blocks.{index}"
++    elif raw_base.startswith("token_refiner.refiner_blocks."):
++        rest = raw_base[len("token_refiner.refiner_blocks.") :]
++        index, _, submodule = rest.partition(".")
++        mapped = f"token_refiner.blocks.{index}"
++    else:
++        raise ValueError(f"unsupported Pika-H3-Flex raw block prefix: {raw_base!r}")
++    if submodule not in _PIKA_RAW_SUBMODULES:
++        raise ValueError(f"unsupported Pika-H3-Flex raw submodule: {raw_base!r}")
++    return mapped, submodule
++
++
++def _read_raw_pika_tensors(checkpoint) -> dict[str, torch.Tensor]:
++    """Convert the released Diffusers/PEFT adapter to the vLLM fused H3 layout.
++
++    - ``attn.to_q``/``to_k``/``to_v`` -> block-diagonal ``attn.qkv_proj`` (q|k|v).
++    - ``ff.net.0.proj`` swiglu halves are stored value|gate in Diffusers and gate|up
++      in vLLM, so the two halves are swapped (same convention as the Turbo H3 loader).
++    """
++
++    grouped: dict[tuple[str, str], dict[str, torch.Tensor]] = {}
++    for name in checkpoint.keys():
++        match = _PIKA_RAW_KEYS.match(name)
++        if match is None:
++            raise ValueError(f"unconsumed Pika-H3-Flex raw tensor: {name!r}")
++        mapped, submodule = _map_raw_target(match.group("base"))
++        side = match.group("side")
++        tensor = checkpoint.get_tensor(name)
++        if tensor.ndim != 2:
++            raise ValueError(f"Pika-H3-Flex LoRA tensors must be matrices, got {name}={tuple(tensor.shape)}")
++        entry = grouped.setdefault((mapped, submodule), {})
++        if side in entry:
++            raise ValueError(f"duplicate Pika-H3-Flex raw tensor for {mapped}.{submodule}.{side}")
++        entry[side] = tensor
++
++    expected = {
++        (f"blocks.{i}", submodule) for i in range(_PIKA_BLOCKS) for submodule in _PIKA_RAW_SUBMODULES
++    } | {
++        (f"token_refiner.blocks.{i}", submodule)
++        for i in range(_PIKA_REFINER_BLOCKS)
++        for submodule in _PIKA_RAW_SUBMODULES
++    }
++    if set(grouped) != expected:
++        missing = sorted(expected - set(grouped))
++        unexpected = sorted(set(grouped) - expected)
++        raise ValueError(
++            "Pika-H3-Flex raw target set mismatch: "
++            f"missing={len(missing)} {missing[:5]}, unexpected={len(unexpected)} {unexpected[:5]}"
++        )
++    incomplete = sorted((f"{blk}.{sub}", sides) for (blk, sub), sides in grouped.items() if set(sides) != {"A", "B"})
++    if incomplete:
++        raise ValueError(f"incomplete Pika-H3-Flex raw LoRA pairs: {incomplete[:5]}")
++
++    tensors: dict[str, torch.Tensor] = {}
++    for block in sorted({blk for blk, _ in grouped}):
++        q_a, q_b = (grouped[(block, "attn.to_q")][side] for side in ("A", "B"))
++        k_a, k_b = (grouped[(block, "attn.to_k")][side] for side in ("A", "B"))
++        v_a, v_b = (grouped[(block, "attn.to_v")][side] for side in ("A", "B"))
++        rank = q_a.shape[0]
++        out_dim = q_b.shape[0]
++        tensors[f"{block}.attn.qkv_proj.lora_A.weight"] = torch.cat((q_a, k_a, v_a), dim=0).contiguous()
++        fused_b = q_b.new_zeros(3 * out_dim, 3 * rank)
++        fused_b[0:out_dim, 0:rank] = q_b
++        fused_b[out_dim : 2 * out_dim, rank : 2 * rank] = k_b
++        fused_b[2 * out_dim : 3 * out_dim, 2 * rank : 3 * rank] = v_b
++        tensors[f"{block}.attn.qkv_proj.lora_B.weight"] = fused_b
++
++        tensors[f"{block}.attn.out_proj.lora_A.weight"] = grouped[(block, "attn.to_out.0")]["A"]
++        tensors[f"{block}.attn.out_proj.lora_B.weight"] = grouped[(block, "attn.to_out.0")]["B"]
++
++        tensors[f"{block}.mlp.fc1.lora_A.weight"] = grouped[(block, "ff.net.0.proj")]["A"]
++        lo, hi = grouped[(block, "ff.net.0.proj")]["B"].chunk(2, dim=0)
++        tensors[f"{block}.mlp.fc1.lora_B.weight"] = torch.cat((hi, lo), dim=0).contiguous()
++
++        tensors[f"{block}.mlp.fc2.lora_A.weight"] = grouped[(block, "ff.net.2")]["A"]
++        tensors[f"{block}.mlp.fc2.lora_B.weight"] = grouped[(block, "ff.net.2")]["B"]
++    return tensors
++
++
++def _sha256(path: Path) -> str:
++    digest = hashlib.sha256()
++    with path.open("rb") as handle:
++        for chunk in iter(lambda: handle.read(8 * 1024 * 1024), b""):
++            digest.update(chunk)
++    return digest.hexdigest()
++
++
++def _raw_spec(adapter: Path, manifest_path: Path) -> PikaH3FlexSpec:
++    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
++    if manifest.get("format_version") != 1:
++        raise ValueError(f"unsupported Pika-H3-Flex manifest format: {manifest.get('format_version')!r}")
++    if manifest.get("rank") != _PIKA_RAW_RANK or manifest.get("alpha") != _PIKA_RAW_ALPHA:
++        raise ValueError(
++            f"unsupported Pika-H3-Flex rank/alpha: {manifest.get('rank')}/{manifest.get('alpha')}"
++        )
++    task_family = str(manifest.get("task", "")).lower()
++    expected_trunk = "transformer_ref" if task_family == "ref2va" else "transformer"
++    if manifest.get("trunk") != expected_trunk:
++        raise ValueError(f"Pika-H3-Flex adapter trunk {manifest.get('trunk')!r} does not match task {task_family!r}")
++    sampling = manifest.get("sampling") or {}
++    knots = sampling.get("knots")
++    if not isinstance(knots, (list, tuple)) or len(knots) < 2 or float(knots[-1]) != 0.0:
++        raise ValueError(f"Pika-H3-Flex manifest has an invalid denoise knots ladder: {knots!r}")
++    expected_sha = manifest.get("sha256")
++    if expected_sha:
++        actual_sha = _sha256(adapter)
++        if actual_sha != expected_sha:
++            raise ValueError(
++                f"Pika-H3-Flex adapter checksum mismatch: {actual_sha} != {expected_sha}"
++            )
++    positions = [float(value) / 1000.0 if float(value) > 1.0 else float(value) for value in knots]
++    return PikaH3FlexSpec(
++        filename=f"{adapter.parent.name}/{adapter.name}",
++        task_family=task_family,
++        video_shift=float(sampling.get("video_shift", 12.0)),
++        audio_shift=float(sampling.get("audio_shift", 3.0)),
++        sampler=str(sampling.get("method", "renoise")),
++        base_schedule=DMD2SigmaSchedule.from_positions(positions),
++    )
++
++
++def _pack_pika_qkv(lora_model: LoRAModel) -> None:
++    for module_name, weights in tuple(lora_model.loras.items()):
++        if not module_name.endswith(".attn.qkv_proj"):
++            continue
++        a = weights.lora_a[0] if isinstance(weights.lora_a, (list, tuple)) else weights.lora_a
++        b = weights.lora_b[0] if isinstance(weights.lora_b, (list, tuple)) else weights.lora_b
++        if a.shape[0] != _PIKA_RANK or b.shape[1] != _PIKA_RANK:
++            raise ValueError(f"Pika qkv LoRA has unexpected rank for {module_name}: {tuple(a.shape)} {tuple(b.shape)}")
++        a_parts = list(torch.split(a, _PIKA_FAST_RANK, dim=0))
++        # B is block-diagonal [3*7168, 3*128]: split rows first, then take
++        # each block's own 128-column slice.
++        b_rows = torch.split(b, b.shape[0] // 3, dim=0)
++        b_parts = [
++            row[:, index * _PIKA_FAST_RANK : (index + 1) * _PIKA_FAST_RANK].contiguous()
++            for index, row in enumerate(b_rows)
++        ]
++        lora_model.loras[module_name] = PackedLoRALayerWeights(
++            module_name=module_name,
++            rank=_PIKA_FAST_RANK,
++            lora_alphas=[_PIKA_FAST_RANK] * 3,
++            lora_a=[part.contiguous() for part in a_parts],
++            lora_b=b_parts,
++            scaling=[_scalar(weights.scaling)] * 3,
++        )
++
++
++def _pack_pika_fc1(lora_model: LoRAModel) -> None:
++    for module_name, weights in tuple(lora_model.loras.items()):
++        if not module_name.endswith(".mlp.fc1"):
++            continue
++        a = weights.lora_a[0] if isinstance(weights.lora_a, (list, tuple)) else weights.lora_a
++        b = weights.lora_b[0] if isinstance(weights.lora_b, (list, tuple)) else weights.lora_b
++        gate_b, up_b = b.chunk(2, dim=0)
++        lora_model.loras[module_name] = PackedLoRALayerWeights(
++            module_name=module_name,
++            rank=int(a.shape[0]),
++            lora_alphas=[_scalar(weights.lora_alpha)] * 2,
++            lora_a=[a, a],
++            lora_b=[gate_b.contiguous(), up_b.contiguous()],
++            scaling=[_scalar(weights.scaling)] * 2,
++        )
++
++
++def _build_pika_lora(
++    *,
++    tensors: dict[str, torch.Tensor],
++    lora_request: LoRARequest,
++    dtype: torch.dtype,
++) -> tuple[LoRAModel, PEFTHelper]:
++    peft_helper = PEFTHelper.from_dict(
++        {"r": _PIKA_RANK, "lora_alpha": _PIKA_RANK, "target_modules": _PIKA_TARGET_PATTERN}
++    )
++    lora_model = LoRAModel.from_lora_tensors(
++        lora_model_id=lora_request.lora_int_id,
++        tensors=tensors,
++        peft_helper=peft_helper,
++        device="cpu",
++        dtype=dtype,
++    )
++    _pack_pika_qkv(lora_model)
++    _pack_pika_fc1(lora_model)
++    return lora_model, peft_helper
++
++
++def is_pika_adapter_path(path: str | Path | None) -> bool:
++    """True when ``path`` points at an official Pika-H3-Flex release directory."""
++
++    if path is None:
++        return False
++    try:
++        return _select_raw_adapter(path) is not None
++    except OSError:
++        return False
++
++
++def load_minimax_h3_pika_lora(
++    *,
++    partition: str,
++    lora_request: LoRARequest,
++    lora_path: str | Path,
++    dtype: torch.dtype,
++) -> tuple[LoRAModel, PEFTHelper, PikaH3FlexSpec] | None:
++    raw = _select_raw_adapter(lora_path)
++    if raw is None:
++        # Only the official ``<task>/adapter.safetensors`` + ``manifest.json``
++        # release layout is served; leave other adapters to the other loaders.
++        return None
++    adapter, manifest = raw
++    spec = _raw_spec(adapter, manifest)
++    if partition not in spec.supported_tasks and partition != "combined":
++        raise ValueError(
++            f"Pika-H3-Flex adapter {spec.filename!r} serves {sorted(spec.supported_tasks)}, "
++            f"but the running partition is {partition!r}"
++        )
++    with safe_open(adapter, framework="pt", device="cpu") as checkpoint:
++        tensors = _read_raw_pika_tensors(checkpoint)
++    lora_model, peft_helper = _build_pika_lora(
++        tensors=tensors,
++        lora_request=lora_request,
++        dtype=dtype,
++    )
++    logger.info(
++        "Pika-H3-Flex raw adapter loaded: file=%s task=%s modules=%d sampler=%s knots=%s shifts=%s/%s",
++        spec.filename,
++        spec.task_family,
++        len(lora_model.loras),
++        spec.sampler,
++        list(spec.base_schedule.base_schedule),
++        spec.video_shift,
++        spec.audio_shift,
++    )
++    return lora_model, peft_helper, spec
+diff --git a/vllm_omni/diffusion/models/minimax_h3/pipeline_minimax_h3.py b/vllm_omni/diffusion/models/minimax_h3/pipeline_minimax_h3.py
+index 4a54531..2ef563a 100644
+--- a/vllm_omni/diffusion/models/minimax_h3/pipeline_minimax_h3.py
++++ b/vllm_omni/diffusion/models/minimax_h3/pipeline_minimax_h3.py
+@@ -179,6 +179,7 @@ from .latent_upscaler import (
+     resolve_minimax_h3_latent_upscaler,
+ )
+ from .lightvae import resolve_h3_lightvae_decoder_path
++from .pika import PikaH3FlexSpec, is_pika_adapter_path, load_minimax_h3_pika_lora
+ from .lora import (
+     TurboSpec,
+     load_minimax_h3_native_adapter,
+@@ -875,6 +876,8 @@ class MiniMaxH3Pipeline(
+         self._prune_lora_specs()
+         self._turbo_lora_specs.pop(lora_request.lora_int_id, None)
+         self._native_lora_specs.pop(lora_request.lora_int_id, None)
++        self._pika_lora_specs.pop(lora_request.lora_int_id, None)
++        self._pika_lora_adapter_ids.discard(lora_request.lora_int_id)
+         od_config = getattr(self, "od_config", None)
+         offload_modes = []
+         if od_config is not None:
+@@ -884,6 +887,23 @@ class MiniMaxH3Pipeline(
+                     offload_modes.append("model-level CPU offload")
+                 elif resolved_offload.strategy is OffloadStrategy.LAYER_WISE:
+                     offload_modes.append("layerwise offload")
++
++        pika_loaded = load_minimax_h3_pika_lora(
++            partition=self.partition,
++            lora_request=lora_request,
++            lora_path=lora_path,
++            dtype=dtype,
++        )
++        if pika_loaded is not None:
++            lora_model, peft_helper, pika_spec = pika_loaded
++            self._pika_lora_adapter_ids.add(lora_request.lora_int_id)
++            self._pika_lora_specs[lora_request.lora_int_id] = pika_spec
++            if getattr(self, "_pika_fixed_adapter", False) and self._default_denoise_schedule is None:
++                # Bare requests on a pinned Pika server still need the released
++                # denoise ladder, which is the manifest's own knot sequence.
++                self._default_denoise_schedule = pika_spec.base_schedule
++            return lora_model, peft_helper
++
+         loaded = load_minimax_h3_turbo_lora(
+             partition=self.partition,
+             lora_request=lora_request,
+@@ -1025,6 +1045,8 @@ class MiniMaxH3Pipeline(
+         if manager is None:
+             self._turbo_lora_specs.clear()
+             self._native_lora_specs.clear()
++            self._pika_lora_specs.clear()
++            self._pika_lora_adapter_ids.clear()
+ 
+     def _prune_lora_specs(self) -> None:
+         """Drop native and PDD specs whose adapter is no longer in the manager's cache.
+@@ -1045,6 +1067,9 @@ class MiniMaxH3Pipeline(
+         for adapter_id in self._turbo_lora_specs.keys() - cached:
+             if isinstance(self._turbo_lora_specs[adapter_id], PDDSpec):
+                 self._turbo_lora_specs.pop(adapter_id)
++        for adapter_id in self._pika_lora_specs.keys() - cached:
++            self._pika_lora_specs.pop(adapter_id)
++            self._pika_lora_adapter_ids.discard(adapter_id)
+ 
+     def _active_native_spec(self, sampling: Any) -> NativeDistilledLoRASpec | None:
+         self._prune_lora_specs()
+@@ -1105,7 +1130,30 @@ class MiniMaxH3Pipeline(
+                 f"(one denoiser evaluation per sigma interval){or_omitted}"
+             )
+ 
++    def _is_active_pika_lora(self, sampling: Any) -> bool:
++        """Whether this request runs a Pika-H3-Flex adapter.
++
++        A server started with a Pika ``--lora-path`` pins the adapter in the
++        diffusion LoRA manager, so a request without an explicit adapter still
++        runs it. Request-level Pika adapters are matched by their loaded IDs.
++        """
++
++        adapters = filter_active_lora_adapters(sampling.lora_request, sampling.lora_scale)
++        if adapters:
++            return any(
++                request.lora_int_id in self._pika_lora_adapter_ids for request, _ in adapters
++            )
++        return getattr(self, "_pika_fixed_adapter", False)
++
+     def _sigma_schedule_for_request(self, sampling: Any, task: str) -> DMD2SigmaSchedule | None:
++        if self._is_active_pika_lora(sampling):
++            if self._default_denoise_schedule is not None:
++                # Pinned Pika deployments carry the released 7-knot ladder even
++                # when the request does not name the adapter explicitly.
++                return self._default_denoise_schedule
++            for request, _ in filter_active_lora_adapters(sampling.lora_request, sampling.lora_scale):
++                if (spec := self._pika_lora_specs.get(request.lora_int_id)) is not None:
++                    return spec.base_schedule
+         spec = self._active_native_spec(sampling)
+         checkpoint_schedule = self._base_schedule_for_task(task)
+         if spec is None:
+@@ -1305,6 +1353,18 @@ class MiniMaxH3Pipeline(
+                 )
+         self._turbo_lora_specs: dict[int, TurboSpec] = {}
+         self._native_lora_specs: dict[int, NativeDistilledLoRASpec] = {}
++        self._pika_lora_specs: dict[int, PikaH3FlexSpec] = {}
++        self._pika_lora_adapter_ids: set[int] = set()
++        self._default_denoise_schedule: DMD2SigmaSchedule | None = None
++        startup_lora_path = getattr(od_config, "lora_path", None)
++        if isinstance(startup_lora_path, (list, tuple)) and len(startup_lora_path) == 1:
++            startup_lora_path = startup_lora_path[0]
++        self._pika_fixed_adapter = isinstance(startup_lora_path, str) and is_pika_adapter_path(
++            startup_lora_path
++        )
++        if self._pika_fixed_adapter:
++            self.diffusion_lora_fixed_adapter = True
++            logger.info("Pika-H3-Flex startup adapter pinned for every request: %s", startup_lora_path)
+         self._lora_manager_ref = None
+         model_root = _resolve_minimax_h3_model_root(
+             str(od_config.model),
+@@ -2494,10 +2554,10 @@ class MiniMaxH3Pipeline(
+         """
+         sampler = resolve_sampler_name(sampler)
+         self._validate_sampler_cache(sampler)
+-        if sampler != "euler" and base_schedule is not None:
++        if sampler not in ("euler", "renoise") and base_schedule is not None:
+             raise ValueError(
+                 f"MiniMax H3 {sampler} sampling with a fixed distilled sigma schedule has not been validated; "
+-                "use sampler='euler' for this schedule."
++                "use sampler='euler' or 'renoise' for this schedule."
+             )
+         video_sigmas = minimax_h3_time_shift_sigmas(
+             num_steps=num_steps,
+@@ -4208,11 +4268,23 @@ class MiniMaxH3Pipeline(
+ 
+         self._prepare_adaln_adapter(sampling)
+         base_schedule, num_steps = self._resolve_sigma_positions(task, sampling)
+-        sampler = resolve_sampler_name(extra.get("sampler"))
+-        if sampler != "euler" and base_schedule is not None:
++        extra_sampler = extra.get("sampler")
++        if extra_sampler is None and self._is_active_pika_lora(sampling):
++            extra_sampler = "renoise"
++        sampler = resolve_sampler_name(extra_sampler)
++        if self._is_active_pika_lora(sampling):
++            logger.info(
++                "Pika-H3-Flex request: sampler=%s steps=%s base_schedule=%s shifts=%s/%s",
++                sampler,
++                num_steps,
++                None if base_schedule is None else list(base_schedule),
++                extra.get("flow_shift", self.default_video_shift),
++                extra.get("audio_flow_shift", self.default_audio_shift),
++            )
++        if sampler not in ("euler", "renoise") and base_schedule is not None:
+             raise ValueError(
+                 f"MiniMax H3 {sampler} sampling with a fixed distilled sigma schedule has not been validated; "
+-                "use sampler='euler' for this schedule."
++                "use sampler='euler' or 'renoise' for this schedule."
+             )
+         # CodeVideoModel-style early-only video conditioning: the video
+         # reference conditions only the first ``keep_steps`` denoise steps;
+@@ -5085,6 +5157,7 @@ class MiniMaxH3Pipeline(
+                 _STEP_SAMPLING_STATE: SamplingState(
+                     (video_rows[branch.update_mask_dev], audio_rows[branch.audio_update_mask_dev]),
+                     (sigmas_video, sigmas_audio),
++                    seed=int(context.get("seed", 0)),
+                 ),
+                 _STEP_VIDEO_EDIT: inputs.get("video_edit"),
+                 _STEP_AUDIO_EDIT: inputs.get("audio_edit"),
+diff --git a/vllm_omni/diffusion/sampler.py b/vllm_omni/diffusion/sampler.py
+index a9218be..19b79ba 100644
+--- a/vllm_omni/diffusion/sampler.py
++++ b/vllm_omni/diffusion/sampler.py
+@@ -34,8 +34,8 @@ def _validate_sigma(value: float, name: str) -> float:
+ def resolve_sampler_name(name: str | None) -> str:
+     if name is None:
+         return "euler"
+-    if name not in ("euler", "res_multistep", "heun", "dpmpp_2m"):
+-        raise ValueError(f"Unsupported sampler: {name!r}; expected euler, res_multistep, heun or dpmpp_2m")
++    if name not in ("euler", "renoise", "res_multistep", "heun", "dpmpp_2m"):
++        raise ValueError(f"Unsupported sampler: {name!r}; expected euler, renoise, res_multistep, heun or dpmpp_2m")
+     return name
+ 
+ 
+@@ -185,6 +185,9 @@ class SamplingState:
+     sigmas: tuple[Sequence[float], ...]
+     step_index: int = 0
+     history: object | None = None
++    # Request seed for samplers that need fresh noise (e.g. renoise). Kept
++    # optional so existing state construction stays source-compatible.
++    seed: int | None = None
+ 
+     def __post_init__(self) -> None:
+         self.sigmas = tuple(_validate_sigmas(s) for s in self.sigmas)
+@@ -387,6 +390,50 @@ def sample_heun(
+             _commit(active, outputs, callback)
+ 
+ 
++def sample_renoise(
++    model: DenoiseModel,
++    states: Sequence[SamplingState],
++    *,
++    num_steps: int | None = None,
++    callback: SampleCallback | None = None,
++    step_context: StepContext | None = None,
++) -> None:
++    """Re-noise the predicted x0 back to the next sigma after every step.
++
++    This is the Pika-H3-Flex ``renoise`` solver: each interval integrates to a
++    clean x0 estimate and then re-noises it with fresh Gaussian noise to the
++    next sigma, so the following step starts in-distribution. The final step
++    (``sigma_next == 0``) returns the clean x0 unchanged.
++    """
++
++    for active in _sampling_steps(states, num_steps):
++        with step_context(active) if step_context else nullcontext():
++            generators = []
++            for state in active:
++                rngs = state.history
++                if rngs is None:
++                    seed = 0 if state.seed is None else int(state.seed)
++                    rngs = tuple(
++                        torch.Generator(device=x.device).manual_seed(seed + 1) for x in state.latents
++                    )
++                elif not isinstance(rngs, (list, tuple)) or len(rngs) != len(state.latents):
++                    raise ValueError("renoise sampling requires one generator per latent stream")
++                generators.append(rngs)
++            predictions = _evaluate(model, _current_evaluations(active))
++            outputs = []
++            for state, prediction, rngs in zip(active, predictions, generators, strict=True):
++                streams = []
++                for x, x0, schedule, rng in zip(state.latents, prediction, state.sigmas, rngs, strict=True):
++                    sigma_next = schedule[state.step_index + 1]
++                    if sigma_next == 0.0:
++                        streams.append(x0.float().to(x.dtype))
++                        continue
++                    noise = torch.randn(x0.shape, generator=rng, device=x0.device, dtype=torch.float32)
++                    streams.append(((1.0 - sigma_next) * x0.float() + sigma_next * noise).to(x.dtype))
++                outputs.append(tuple(streams))
++            _commit(active, outputs, callback, histories=generators)
++
++
+ def sample_res_multistep(
+     model: DenoiseModel,
+     states: Sequence[SamplingState],
+@@ -471,6 +518,7 @@ class KSAMPLER(Sampler):
+ def sampler_object(name: str | None = None) -> KSAMPLER:
+     functions = {
+         "euler": sample_euler,
++        "renoise": sample_renoise,
+         "res_multistep": sample_res_multistep,
+         "heun": sample_heun,
+         "dpmpp_2m": sample_dpmpp_2m,

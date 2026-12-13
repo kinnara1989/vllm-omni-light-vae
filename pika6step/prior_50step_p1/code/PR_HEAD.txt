@@ -1,0 +1,15 @@
+PR: 10106
+Head: dace48f58886ea1494ae741ded8c75e297e9e135
+Subject: [Bugfix][MiniMax-H3] Apply student overlap before official fallback
+Repo: https://github.com/vllm-project/vllm-omni
+
+Verification (from logs/official.log, first lines):
+  [verify] ref  pr-10106-sync = dace48f58886ea1494ae741ded8c75e297e9e135
+  [verify] worktree    = dace48f58886ea1494ae741ded8c75e297e9e135
+  [verify] MATCH vllm_omni/diffusion/models/minimax_h3/lightvae/checkpoint.py
+  [verify] MATCH vllm_omni/diffusion/models/minimax_h3/lightvae/native.py
+  [verify] MATCH vllm_omni/diffusion/models/minimax_h3/lightvae/__init__.py
+  [verify] MATCH vllm_omni/diffusion/models/minimax_h3/vae.py
+  [verify] MATCH tests/diffusion/models/minimax_h3/test_minimax_h3_vae_lightvae.py
+  [verify] import OK: /mnt/share_space/c00825196/Project/pika-h3/pr10106_code/vllm_omni/__init__.py
+  [verify] PASS: deploying exactly PR #10106 head dace48f58886

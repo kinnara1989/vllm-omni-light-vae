@@ -1,0 +1,16 @@
+POST http://127.0.0.1:9399/v1/videos/sync   (multipart/form-data)
+model=/mnt/weight/MiniMax-H3/FL2VA
+prompt=A red sports car drives along a coastal road at sunset, camera tracking smoothly, waves crashing on the rocks, cinematic lighting, high detail.
+width=1344
+height=768
+aspect_ratio=16:9
+num_frames=124
+fps=24
+num_inference_steps=6
+flow_shift=12.0
+seed=42
+extra_params={"task":"t2va","sampler":"renoise","audio_flow_shift":3.0}
+
+Pika solve ladder (from /mnt/weight/Pika-H3/fl2va/manifest.json, log-confirmed per request):
+  knots=[1.0,0.75,0.5,0.25,0.1,0.04,0.0] -> 6 transformer intervals
+  video_shift=12.0 audio_shift=3.0 method=renoise adapter_rank=128 alpha=128
