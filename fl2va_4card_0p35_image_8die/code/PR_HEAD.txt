@@ -1,0 +1,5 @@
+PR: #10106
+base: b92d183d
+head: 868a8bbf7
+subject: [Bugfix][MiniMax-H3] Apply ruff format to the depth-mismatch check
+runtime tree: /tmp/opencode/v035_pr10106 (vLLM-Omni 0.34.0 + PR head files)

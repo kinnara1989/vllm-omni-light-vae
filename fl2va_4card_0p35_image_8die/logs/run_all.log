@@ -1,0 +1,25 @@
+===== [official] start 2026-12-15 12:38:57 =====
+[official] healthy after ~180s
+[warmup] official ...
+[warmup] 180.69s md5=29ca91d2
+[gen] official measured ...
+[ok] official {'ok': True, 'width': 1344, 'height': 768, 'frames': 124, 'duration_s': 5.175, 'audio': {'sample_rate': '32000', 'channels': 2}} 125.17s md5=29ca91d2e26ac12f5a47208cb8d075db
+[official] evidence rc=0
+===== [official] done 2026-12-15 12:47:23 =====
+===== [12layer] start 2026-12-15 12:47:23 =====
+[12layer] healthy after ~150s
+[warmup] 12layer ...
+[warmup] 167.6s md5=3419328c
+[gen] 12layer measured ...
+[ok] 12layer {'ok': True, 'width': 1344, 'height': 768, 'frames': 124, 'duration_s': 5.175, 'audio': {'sample_rate': '32000', 'channels': 2}} 121.42s md5=3419328c698bce288a53980be79a2571
+[12layer] evidence rc=0
+===== [12layer] done 2026-12-15 12:54:59 =====
+===== [26layer] start 2026-12-15 12:54:59 =====
+[26layer] healthy after ~140s
+[warmup] 26layer ...
+[warmup] 166.78s md5=f98b717f
+[gen] 26layer measured ...
+[ok] 26layer {'ok': True, 'width': 1344, 'height': 768, 'frames': 124, 'duration_s': 5.175, 'audio': {'sample_rate': '32000', 'channels': 2}} 122.31s md5=f98b717fda16a7a9cd2265d271eaf697
+[26layer] evidence rc=0
+===== [26layer] done 2026-12-15 13:02:21 =====
+ALL DONE 2026-12-15 13:02:21

@@ -1,0 +1,45 @@
+{
+  "phase": "measured",
+  "elapsed_s": 121.42,
+  "bytes": 4315126,
+  "md5": "3419328c698bce288a53980be79a2571",
+  "probe": {
+    "ok": true,
+    "width": 1344,
+    "height": 768,
+    "frames": 124,
+    "duration_s": 5.175,
+    "audio": {
+      "sample_rate": "32000",
+      "channels": 2
+    }
+  },
+  "config": {
+    "frames": 124,
+    "fps": 24,
+    "steps": 50,
+    "flow_shift": 12.0,
+    "audio_flow_shift": 3.0,
+    "seed": 0,
+    "short_edge": 768,
+    "duration": 5.166666666666667
+  },
+  "request": {
+    "num_frames": "124",
+    "fps": "24",
+    "num_inference_steps": "50",
+    "flow_shift": "12.0",
+    "seed": "0",
+    "short_edge": "768",
+    "extra_params": "{\"task\": \"fl2va\", \"duration\": 5.166666666666667, \"audio_flow_shift\": 3.0, \"aspect_ratio\": \"auto\"}"
+  },
+  "input_files": [
+    {
+      "path": "/mnt/share_space/c00825196/Project/H3-case/H3-offical-case/fl2va/keyframe.png",
+      "md5": "e04386dfb2f1230bc5904dc94a354d19",
+      "bytes": 1263485
+    }
+  ],
+  "variant": "12layer",
+  "decoder_path": "/mnt/weight/lightx2v/LightVAE/lightvae-lite-h3-decoder.safetensors"
+}
